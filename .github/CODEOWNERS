@@ -70,3 +70,6 @@
 # ЛР7: роли, шаблоны, inventory, настройки Vault и проверка инфраструктуры
 /infra/                                    @GrigoryMerkulov @VozhakovMA2005 @MikhailErm
 /.github/workflows/infra.yml                @MikhailErm @GrigoryMerkulov @VozhakovMA2005
+
+# ЛР8: сбор метрик, оповещения и панель
+/observability/                            @GrigoryMerkulov @VozhakovMA2005 @MikhailErm

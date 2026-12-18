@@ -1,0 +1,10 @@
+groups:
+  - name: audfond
+    rules:
+      - alert: AudFondHttpUnavailable
+        expr: probe_success{job="audfond_http"} == 0 or up{job="audfond_http"} == 0
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Проверка готовности через nginx завершилась ошибкой"
