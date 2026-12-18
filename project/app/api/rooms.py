@@ -57,6 +57,7 @@ def list_rooms(
     is_usable: bool | None = None,
     area_min: str | None = None,
     area_max: str | None = None,
+    min_capacity: int | None = Query(default=None, ge=0),
     q: str | None = Query(default=None, max_length=100),
 ):
     page, page_size = pagination
@@ -68,6 +69,7 @@ def list_rooms(
         is_usable=is_usable,
         area_min=_decimal("area_min", area_min),
         area_max=_decimal("area_max", area_max),
+        min_capacity=min_capacity,
         q=q,
     )
     rows, total = paginate(session, statement, page, page_size)

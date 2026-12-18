@@ -212,10 +212,17 @@ class TestFilters:
             ("area_max=100", 2),
             ("area_min=60&area_max=100", 2),
             ("q=10", 2),
+            ("min_capacity=59", 2),
+            ("min_capacity=60", 1),
+            ("min_capacity=0", 4),
+            ("min_capacity=59&floor=2", 0),
         ],
     )
     def test_filters(self, client, rooms, query, expected):
         assert client.get(f"/api/v1/rooms?{query}").json()["total"] == expected
+
+    def test_min_capacity_must_be_nonnegative(self, client, rooms):
+        assert client.get("/api/v1/rooms?min_capacity=-1").status_code == 422
 
     def test_pagination(self, client, rooms):
         page = client.get("/api/v1/rooms?page=2&page_size=3").json()

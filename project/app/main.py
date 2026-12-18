@@ -24,7 +24,7 @@ from app.errors import ApiError
 from app.logging_setup import configure_logging
 from app.metrics import ApplicationMetrics
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 log = logging.getLogger("audfond")
 access_log = logging.getLogger("audfond.access")

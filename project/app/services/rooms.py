@@ -160,6 +160,7 @@ def query(
     is_usable: bool | None = None,
     area_min: Decimal | None = None,
     area_max: Decimal | None = None,
+    min_capacity: int | None = None,
     q: str | None = None,
 ) -> Select:
     statement = select(Room).order_by(Room.building_id, Room.floor, Room.number)
@@ -177,6 +178,8 @@ def query(
         statement = statement.where(Room.area >= area_min)
     if area_max is not None:
         statement = statement.where(Room.area <= area_max)
+    if min_capacity is not None:
+        statement = statement.where(Room.volume >= min_capacity)
     if q:
         pattern = f"%{q.lower()}%"
         statement = statement.where(
