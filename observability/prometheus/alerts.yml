@@ -8,3 +8,19 @@ groups:
           severity: warning
         annotations:
           summary: "Проверка готовности через nginx завершилась ошибкой"
+      - alert: AudFondDatabaseUnavailable
+        expr: audfond_database_ready{job="audfond"} == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "AudFond не может прочитать каталог PostgreSQL"
+      - alert: AudFondDiskLow
+        expr: >-
+          (node_filesystem_avail_bytes{job="vm",mountpoint="/",fstype!="overlay"}
+          / node_filesystem_size_bytes{job="vm",mountpoint="/",fstype!="overlay"}) < 0.1
+        for: 20s
+        labels:
+          severity: warning
+        annotations:
+          summary: "На корневом разделе ВМ свободно меньше 10% места"

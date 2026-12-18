@@ -29,3 +29,6 @@ jobs:
 
       - name: Инвентарь, синтаксис и открытые секреты
         run: make -C infra check
+
+      - name: Конфигурация наблюдаемости и правила оповещения
+        run: make -C observability check
