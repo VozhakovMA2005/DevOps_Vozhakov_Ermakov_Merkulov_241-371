@@ -15,54 +15,68 @@ from datetime import UTC, datetime
 
 from app.context import get_request_id
 
-#: Эти поля LogRecord добавлять в JSON не нужно — они служебные
-_RESERVED = {
-    "args",
-    "asctime",
-    "created",
-    "exc_info",
-    "exc_text",
-    "filename",
-    "funcName",
-    "levelname",
-    "levelno",
-    "lineno",
-    "module",
-    "msecs",
-    "message",
-    "msg",
-    "name",
-    "pathname",
-    "process",
-    "processName",
-    "relativeCreated",
-    "stack_info",
-    "thread",
-    "threadName",
-    "taskName",
+_EVENTS = {
+    "startup": "AudFond запущен",
+    "shutdown": "AudFond остановлен",
+    "request": "HTTP-запрос",
+    "request_failed": "Необработанное исключение",
+    "readiness_failed": "Проверка готовности не пройдена",
+    "login_ok": "Вход выполнен",
+    "login_failed": "Отказ во входе",
+    "login_blocked": "Вход заблокирован",
+    "login_locked": "Учётная запись временно заблокирована",
+    "account_disabled": "Вход заблокированной учётной записи",
+    "user_created": "Создан пользователь",
+    "runtime": "Сообщение среды выполнения",
 }
+
+_EVENT_FIELDS = {
+    "startup": ("version",),
+    "request": ("method", "path", "status", "result", "duration_ms"),
+    "request_failed": ("error_type",),
+    "readiness_failed": ("component", "reason"),
+    "login_ok": ("user_id",),
+    "login_failed": ("user_id", "reason"),
+    "login_blocked": ("user_id",),
+    "login_locked": ("user_id",),
+    "account_disabled": ("user_id",),
+    "user_created": ("user_id",),
+}
+
+
+def event_payload(record: logging.LogRecord) -> dict[str, object]:
+    event = record.__dict__.get("event", "runtime")
+    if not isinstance(event, str) or event not in _EVENTS:
+        event = "runtime"
+    payload: dict[str, object] = {
+        "ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
+        "level": record.levelname,
+        "logger": record.name,
+        "event": event,
+        "message": _EVENTS[event],
+        "request_id": get_request_id(),
+        "path": None,
+        "result": "error" if record.levelno >= logging.WARNING else "success",
+    }
+    # Сообщения библиотек, traceback, заголовки и произвольные extra могут содержать секреты.
+    for field in _EVENT_FIELDS.get(event, ()):
+        if field in record.__dict__:
+            payload[field] = record.__dict__[field]
+    return payload
 
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        payload: dict[str, object] = {
-            "ts": datetime.now(UTC).isoformat(timespec="seconds"),
-            "level": record.levelname,
-            "logger": record.name,
-            "message": record.getMessage(),
-            "request_id": getattr(record, "request_id", None) or get_request_id(),
-        }
-        for key, value in record.__dict__.items():
-            if key not in _RESERVED and key != "request_id":
-                payload[key] = value
-        if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
-        return json.dumps(payload, ensure_ascii=False)
+        return json.dumps(event_payload(record), ensure_ascii=False)
 
 
 class TextFormatter(logging.Formatter):
-    def __init__(self) -> None:
-        super().__init__("%(asctime)s %(levelname)-7s %(name)s: %(message)s", "%H:%M:%S")
+    def format(self, record: logging.LogRecord) -> str:
+        data = event_payload(record)
+        return (
+            f"{data['ts']} {data['level']} {data['logger']}: {data['message']} "
+            f"[{data['event']} {data['path']} {data['result']} {data['request_id']}]"
+        )
 
 
 def configure_logging(level: str, log_format: str) -> None:
@@ -76,6 +90,6 @@ def configure_logging(level: str, log_format: str) -> None:
 
     # uvicorn ведёт свой журнал доступа в своём формате — выключаем,
     # чтобы в выводе был один формат, а не два
-    for name in ("uvicorn.access", "uvicorn.error"):
-        logging.getLogger(name).handlers.clear()
-        logging.getLogger(name).propagate = True
+    logging.getLogger("uvicorn.access").disabled = True
+    logging.getLogger("uvicorn.error").handlers.clear()
+    logging.getLogger("uvicorn.error").propagate = True

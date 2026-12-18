@@ -19,7 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import db
 from app.config import Config, load_config
-from app.context import get_request_id, new_request_id, set_request_id
+from app.context import get_request_id, request_id_from_header, set_request_id
 from app.errors import ApiError
 from app.logging_setup import configure_logging
 
@@ -27,6 +27,7 @@ __version__ = "0.6.0"
 
 log = logging.getLogger("audfond")
 access_log = logging.getLogger("audfond.access")
+_HTTP_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 
 
 def error_response(status: int, code: str, message: str, details: dict | None = None):
@@ -78,16 +79,6 @@ def register_error_handlers(app: FastAPI) -> None:
             messages.get(exc.status_code, str(exc.detail)),
         )
 
-    @app.exception_handler(Exception)
-    async def _unexpected(request: Request, exc: Exception):
-        # Трассировка уходит в журнал, наружу — только идентификатор запроса
-        log.exception("Необработанное исключение", extra={"path": request.url.path})
-        return error_response(
-            500,
-            "INTERNAL_ERROR",
-            "Внутренняя ошибка сервера. Сообщите идентификатор запроса администратору.",
-        )
-
 
 def create_app(config: Config | None = None) -> FastAPI:
     config = config or load_config()
@@ -96,21 +87,11 @@ def create_app(config: Config | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         db.init_engine(config.database_url)
-        log.info(
-            "AudFond запущен",
-            extra={
-                "event": "startup",
-                "version": __version__,
-                "app_env": config.app_env,
-                "instance": config.instance_id,
-            },
-        )
+        log.info("AudFond запущен", extra={"event": "startup", "version": __version__})
         yield
         # ТЗ 4.2: при остановке закрываем соединения с базой
         db.dispose_engine()
-        log.info(
-            "AudFond остановлен", extra={"event": "shutdown", "instance": config.instance_id}
-        )
+        log.info("AudFond остановлен", extra={"event": "shutdown"})
 
     app = FastAPI(
         title="AudFond — аудиторный фонд университета",
@@ -128,23 +109,35 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
-        incoming = request.headers.get("X-Request-Id", "").strip()
-        set_request_id(incoming or new_request_id())
+        set_request_id(request_id_from_header(request.headers.get("X-Request-Id", "")))
         started = time.perf_counter()
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            log.error(
+                "Необработанное исключение",
+                extra={"event": "request_failed", "error_type": type(exc).__name__},
+            )
+            response = error_response(
+                500,
+                "INTERNAL_ERROR",
+                "Внутренняя ошибка сервера. Сообщите идентификатор запроса администратору.",
+            )
         response.headers["X-Request-Id"] = get_request_id()
         # Какой экземпляр ответил: видно за балансировщиком (Nginx)
         response.headers["X-Instance"] = config.instance_id
-        access_log.info(
-            "%s %s -> %s",
-            request.method,
-            request.url.path,
-            response.status_code,
+        route = getattr(request.scope.get("route"), "path", "/unmatched")
+        method = request.method if request.method in _HTTP_METHODS else "OTHER"
+        status = response.status_code
+        access_log.log(
+            logging.ERROR if status >= 500 else logging.INFO,
+            "HTTP-запрос",
             extra={
                 "event": "request",
-                "method": request.method,
-                "path": request.url.path,
-                "status": response.status_code,
+                "method": method,
+                "path": route,
+                "status": status,
+                "result": "error" if status >= 400 else "success",
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
             },
         )

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from alembic.config import Config as AlembicConfig
@@ -19,6 +20,14 @@ from fastapi.responses import JSONResponse
 from app import db
 
 router = APIRouter(tags=["служебные"])
+log = logging.getLogger("audfond.readiness")
+
+
+def report_failed_check(reason: str, component: str) -> None:
+    log.warning(
+        "Проверка готовности не пройдена",
+        extra={"event": "readiness_failed", "reason": reason, "component": component},
+    )
 
 
 @router.get("/healthz", summary="Живость приложения")
@@ -30,12 +39,14 @@ def healthz(request: Request) -> dict[str, str]:
 def readyz(request: Request) -> JSONResponse:
     from app.main import __version__, error_response
 
-    ok, detail = db.database_ready()
+    ok, _ = db.database_ready()
     if not ok:
-        return error_response(503, "DB_UNAVAILABLE", f"База данных недоступна: {detail}")
+        report_failed_check("database_unavailable", "database")
+        return error_response(503, "DB_UNAVAILABLE", "База данных недоступна")
 
     revision = db.current_revision()
     if revision is None:
+        report_failed_check("migrations_not_applied", "migrations")
         return error_response(
             503, "MIGRATIONS_NOT_APPLIED", "Миграции не применены: выполните make migrate"
         )
@@ -46,6 +57,7 @@ def readyz(request: Request) -> JSONResponse:
     )
     expected = ScriptDirectory.from_config(migration_config).get_heads()
     if expected != [revision]:
+        report_failed_check("migrations_mismatch", "migrations")
         return error_response(
             503, "MIGRATIONS_MISMATCH", "Ревизия базы не совпадает с ревизией приложения"
         )

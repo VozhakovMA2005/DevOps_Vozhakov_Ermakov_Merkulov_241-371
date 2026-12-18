@@ -69,7 +69,7 @@ def _bool(name: str, default: bool) -> bool:
         return True
     if value in FALSE_VALUES:
         return False
-    raise ConfigError(f"{name} должно быть true или false, получено: {raw!r}")
+    raise ConfigError(f"{name} должно быть true или false")
 
 
 def _int(name: str, default: str, *, minimum: int = 1, maximum: int | None = None) -> int:
@@ -77,7 +77,7 @@ def _int(name: str, default: str, *, minimum: int = 1, maximum: int | None = Non
     try:
         value = int(raw)
     except ValueError:
-        raise ConfigError(f"{name} должно быть целым числом, получено: {raw!r}") from None
+        raise ConfigError(f"{name} должно быть целым числом") from None
     if value < minimum:
         raise ConfigError(f"{name} должно быть не меньше {minimum}, получено: {value}")
     if maximum is not None and value > maximum:
@@ -89,9 +89,7 @@ def load_config() -> Config:
     """Собирает конфигурацию и отклоняет неверные значения с понятным текстом."""
     app_env = os.getenv("APP_ENV", "development").strip().lower()
     if app_env not in APP_ENVS:
-        raise ConfigError(
-            f"APP_ENV должно быть одним из {', '.join(APP_ENVS)}, получено: {app_env!r}"
-        )
+        raise ConfigError(f"APP_ENV должно быть одним из {', '.join(APP_ENVS)}")
 
     database_url = os.getenv("DATABASE_URL", "").strip()
     if not database_url:
@@ -101,8 +99,7 @@ def load_config() -> Config:
         )
     if not database_url.startswith("postgresql"):
         raise ConfigError(
-            "DATABASE_URL должна указывать на PostgreSQL "
-            f"(ожидается postgresql+psycopg://…), получено: {database_url.split(':', 1)[0]!r}"
+            "DATABASE_URL должна указывать на PostgreSQL (ожидается postgresql+psycopg://…)"
         )
 
     jwt_secret = os.getenv("JWT_SECRET", "").strip()
@@ -120,7 +117,11 @@ def load_config() -> Config:
 
     log_format = os.getenv("LOG_FORMAT", "json").strip().lower()
     if log_format not in LOG_FORMATS:
-        raise ConfigError(f"LOG_FORMAT должно быть json или text, получено: {log_format!r}")
+        raise ConfigError("LOG_FORMAT должно быть json или text")
+
+    log_level = os.getenv("LOG_LEVEL", "INFO").strip().upper()
+    if log_level not in {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"}:
+        raise ConfigError("LOG_LEVEL должен содержать уровень журнала")
 
     page_size_default = _int("PAGE_SIZE_DEFAULT", "50")
     page_size_max = _int("PAGE_SIZE_MAX", "200")
@@ -142,7 +143,7 @@ def load_config() -> Config:
         jwt_ttl_minutes=_int("JWT_TTL_MINUTES", "60"),
         login_max_attempts=_int("LOGIN_MAX_ATTEMPTS", "5"),
         login_lock_minutes=_int("LOGIN_LOCK_MINUTES", "15"),
-        log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper(),
+        log_level=log_level,
         log_format=log_format,
         page_size_default=page_size_default,
         page_size_max=page_size_max,

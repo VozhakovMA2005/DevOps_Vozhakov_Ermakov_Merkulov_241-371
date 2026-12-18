@@ -75,7 +75,10 @@ def authenticate(session: Session, config: Config, username: str, password: str)
         raise InvalidCredentials()
 
     if not user.is_active:
-        log.warning("Вход заблокированной учётной записи", extra={"user_id": user.id})
+        log.warning(
+            "Вход заблокированной учётной записи",
+            extra={"event": "account_disabled", "user_id": user.id},
+        )
         raise AccountDisabled()
 
     user.failed_attempts = 0
