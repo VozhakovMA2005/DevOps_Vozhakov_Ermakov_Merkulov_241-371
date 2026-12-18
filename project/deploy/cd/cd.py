@@ -20,6 +20,10 @@ class ReleaseError(RuntimeError):
     pass
 
 
+class CatalogueFilterError(ReleaseError):
+    pass
+
+
 def run(*args, timeout=240, env=None):
     # Never include command output: Docker may print expanded environment values.
     result = subprocess.run(  # nosec B603  # команды заданы кодом; тег проверен, shell не используется
@@ -125,6 +129,23 @@ def smoke(base, release, credentials):
     card = request(base, "/api/v1/rooms/" + str(room["id"]), token)
     if card.get("id") != room["id"] or not card.get("number"):
         raise ReleaseError("Не открылась карточка помещения")
+    if tuple(map(int, release["version"].split("."))) >= (0, 7, 0):
+        verify_capacity_filter(base, token, rooms)
+
+
+def verify_capacity_filter(base, token, catalogue):
+    # Порог выше вместимости первой записи должен исключить хотя бы эту запись.
+    minimum = catalogue["items"][0]["volume"] + 1
+    filtered = request(base, f"/api/v1/rooms?page_size=10&min_capacity={minimum}", token)
+    items = filtered.get("items")
+    total = filtered.get("total")
+    if (
+        not isinstance(items, list)
+        or not isinstance(total, int)
+        or not 0 <= total < catalogue["total"]
+        or any(row["volume"] < minimum for row in items)
+    ):
+        raise CatalogueFilterError("Фильтр вместимости пропускает неподходящие помещения")
 
 
 class Runtime:

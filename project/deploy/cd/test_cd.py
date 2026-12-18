@@ -224,6 +224,23 @@ class SmokeTests(unittest.TestCase):
         with self.assertRaises(cd.ReleaseError):
             self.check(values)
 
+    def test_capacity_check_detects_a_filter_with_no_effect(self):
+        rooms = dict(items=[dict(volume=25)], total=2)
+        with (
+            patch.object(cd, "request", return_value=rooms),
+            self.assertRaisesRegex(cd.ReleaseError, "Фильтр вместимости"),
+        ):
+            cd.verify_capacity_filter("http://127.0.0.1", "fake", rooms)
+
+    def test_capacity_check_accepts_correctly_filtered_catalogue(self):
+        rooms = dict(items=[dict(volume=25)], total=2)
+        filtered = dict(items=[dict(volume=26)], total=1)
+        with patch.object(cd, "request", return_value=filtered) as request:
+            cd.verify_capacity_filter("http://127.0.0.1", "fake", rooms)
+        request.assert_called_once_with(
+            "http://127.0.0.1", "/api/v1/rooms?page_size=10&min_capacity=26", "fake"
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
