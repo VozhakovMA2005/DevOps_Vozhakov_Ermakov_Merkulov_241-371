@@ -136,6 +136,9 @@ class Runtime:
         if not re.fullmatch(r"[a-z0-9][a-z0-9.:/_-]+/audfond", repo):
             raise ReleaseError("IMAGE_REPOSITORY: ожидается путь registry/.../audfond")
         self.repository = repo
+        self.project = self.config.get("COMPOSE_PROJECT", "audfond-staging")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", self.project):
+            raise ReleaseError("Некорректный COMPOSE_PROJECT")
         self.port = int(self.config.get("HTTP_PORT", "18080"))
         if not 1024 <= self.port <= 65535:
             raise ReleaseError("HTTP_PORT должен быть 1024..65535")
@@ -173,7 +176,7 @@ class Runtime:
             "docker",
             "compose",
             "--project-name",
-            "audfond-staging",
+            self.project,
             "-f",
             str(self.root / "compose.json"),
             *args,
@@ -306,7 +309,10 @@ class Runtime:
         )
         atomic_json(self.root / "compose.json", config)
         conf = (
-            "server { listen 8080; server_tokens off; location / { "
+            "server { listen 8080; server_tokens off; "
+            "access_log off; error_log /dev/stderr crit; "
+            "location = /metrics { return 404; } "
+            "location / { "
             "proxy_pass http://app:8000; proxy_set_header Host $host; "
             "proxy_set_header X-Forwarded-Proto $scheme; "
             "proxy_set_header X-Forwarded-For $remote_addr; } }\n"
