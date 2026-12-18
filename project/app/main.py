@@ -22,6 +22,7 @@ from app.config import Config, load_config
 from app.context import get_request_id, request_id_from_header, set_request_id
 from app.errors import ApiError
 from app.logging_setup import configure_logging
+from app.metrics import ApplicationMetrics
 
 __version__ = "0.6.0"
 
@@ -106,6 +107,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.config = config
+    metrics = ApplicationMetrics(app)
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
@@ -129,6 +131,8 @@ def create_app(config: Config | None = None) -> FastAPI:
         route = getattr(request.scope.get("route"), "path", "/unmatched")
         method = request.method if request.method in _HTTP_METHODS else "OTHER"
         status = response.status_code
+        elapsed = time.perf_counter() - started
+        metrics.observe(method, route, status, elapsed)
         access_log.log(
             logging.ERROR if status >= 500 else logging.INFO,
             "HTTP-запрос",
@@ -138,7 +142,7 @@ def create_app(config: Config | None = None) -> FastAPI:
                 "path": route,
                 "status": status,
                 "result": "error" if status >= 400 else "success",
-                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                "duration_ms": round(elapsed * 1000, 1),
             },
         )
         return response
