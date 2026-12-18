@@ -1,0 +1,49 @@
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 5s
+tests:
+  - interval: 5s
+    input_series:
+      - series: 'probe_success{job="audfond_http",instance="site"}'
+        values: '1 0 0 0 1 1 1'
+      - series: 'audfond_database_ready{job="audfond",instance="app:8000"}'
+        values: '1 0 0 0 1 1 1'
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: AudFondDatabaseUnavailable
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: AudFondDatabaseUnavailable
+        exp_alerts:
+          - exp_labels: {job: audfond, instance: "app:8000", severity: critical}
+            exp_annotations:
+              summary: "AudFond не может прочитать каталог PostgreSQL"
+      - eval_time: 15s
+        alertname: AudFondHttpUnavailable
+        exp_alerts:
+          - exp_labels: {job: audfond_http, instance: site, severity: warning}
+            exp_annotations:
+              summary: "Проверка готовности через nginx завершилась ошибкой"
+      - eval_time: 25s
+        alertname: AudFondDatabaseUnavailable
+        exp_alerts: []
+      - eval_time: 25s
+        alertname: AudFondHttpUnavailable
+        exp_alerts: []
+  - interval: 5s
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="vm",mountpoint="/",fstype="ext4"}'
+        values: '20 8 8 8 8 8 25 25'
+      - series: 'node_filesystem_size_bytes{job="vm",mountpoint="/",fstype="ext4"}'
+        values: '100 100 100 100 100 100 100 100'
+    alert_rule_test:
+      - eval_time: 25s
+        alertname: AudFondDiskLow
+        exp_alerts:
+          - exp_labels: {job: vm, mountpoint: "/", fstype: ext4, severity: warning}
+            exp_annotations:
+              summary: "На корневом разделе ВМ свободно меньше 10% места"
+      - eval_time: 35s
+        alertname: AudFondDiskLow
+        exp_alerts: []
